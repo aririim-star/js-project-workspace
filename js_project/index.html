@@ -3,34 +3,886 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Campus Life</title>
+  <meta name="description" content="Campus Life : gestion des clubs et activités universitaires.">
+  <title>Campus Life | Gestion des clubs</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Charger les bibliothèques autorisées localement ou via CDN si vous choisissez de les utiliser : Chart.js et jsPDF. -->
+  <script src="data.js" defer></script>
+  <script src="auth.js" defer></script>
+  <script src="crud.js" defer></script>
+  <script src="dashboard.js" defer></script>
+  <script src="i18n.js" defer></script>
+  <script src="script.js" defer></script>
 </head>
-
 <body>
-<div id="loginView">
-    <h1>Campus Life</h1>
-    <h2>Connexion</h2>
-<form id="loginForm" novalidate>
-  <label for="email">Email :</label>
-<input type="email" id="email" name="email" required>
-<span id="emailError"></span>
-  <label for="password">Mot de passe :</label>
-<input type="password" id="password" name="password" required>
-  <span id="passwordError"></span>
-<input type="submit" id="submit" value="Se connecter">
-</form>
-</div>
+  <a class="skip-link" href="#main-content">Aller au contenu</a>
+  <div id="toast-container" role="status" aria-live="polite"></div>
 
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://cloudflare.com"></script>
-  <script src="https://jsdelivr.net"></script>
-  <script src="data.js"></script>
-  <script src="auth.js"></script>
-  <script src="i18n.js"></script>
-  <script src="crud.js"></script>
-  <script src="dashboard.js"></script>
-  <script src="script.js"></script>
+  <!-- ETAPE 1 : choix du profil -->
+  <main id="role-screen" class="auth-screen" aria-labelledby="role-title">
+    <div class="auth-card">
+      <div class="brand">
+        <img src="assets/logo.svg" alt="" width="56" height="56" onerror="this.hidden=true">
+        <strong>Campus Life</strong>
+      </div>
+      <h1 id="role-title">Bienvenue sur Campus Life</h1>
+      <p>Choisissez votre profil pour continuer.</p>
+      <form id="role-form">
+        <label for="login-role">Type d’utilisateur</label>
+        <select id="login-role" name="role" required>
+          <option value="">Choisir un profil</option>
+          <option value="student">Étudiant</option>
+          <option value="admin">Administrateur</option>
+        </select>
+        <small id="role-error" class="field-error" aria-live="polite"></small>
+        <button type="submit" class="btn btn-primary">Connexion</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ETAPE 2 : identifiants -->
+  <main id="login-screen" class="auth-screen" hidden aria-labelledby="login-title">
+    <div class="auth-card">
+      <button type="button" class="text-button" id="back-to-role">← Changer de profil</button>
+      <h1 id="login-title">Se connecter</h1>
+      <p id="selected-role-label"></p>
+      <form id="login-form" novalidate>
+        <input type="hidden" id="selected-role" name="role">
+        <div class="form-field">
+          <label for="email">Adresse e-mail</label>
+          <input id="email" name="email" type="email" autocomplete="username" required placeholder="exemple@app.com">
+          <small id="emailError" class="field-error" aria-live="polite"></small>
+        </div>
+        <div class="form-field">
+          <label for="password">Mot de passe</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required minlength="6">
+          <small id="passwordError" class="field-error" aria-live="polite"></small>
+        </div>
+        <p id="login-error" class="field-error" role="alert"></p>
+        <button type="submit" id="login-button" class="btn btn-primary">Se connecter</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- APPLICATION : les vues admin et étudiant ont une navigation commune, avec des autorisations différentes. -->
+  <div id="app" hidden>
+    <header class="topbar">
+      <button type="button" id="sidebar-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Ouvrir le menu">☰</button>
+      <a href="#dashboard" class="brand" data-navigate="dashboard">
+        <img src="assets/logo.svg" alt="" width="36" height="36" onerror="this.hidden=true">
+        <strong>Campus Life</strong>
+      </a>
+      <div class="topbar-actions">
+        <span id="current-role" class="role-badge"></span>
+        <span id="current-user">Utilisateur</span>
+        <label for="language-select" class="sr-only">Langue</label>
+        <select id="language-select" aria-label="Langue">
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+          <option value="ar">العربية</option>
+        </select>
+        <button type="button" id="logout-button" class="btn">Déconnexion</button>
+      </div>
+    </header>
+
+    <div class="app-layout">
+      <aside id="sidebar" class="sidebar" aria-label="Navigation principale">
+        <nav>
+          <ul>
+            <li><button type="button" class="nav-link" data-navigate="dashboard" data-i18n="nav.dashboard">Tableau de bord</button></li>
+            <li><button type="button" class="nav-link" data-navigate="clubs" data-i18n="nav.clubs">Clubs</button></li>
+            <li><button type="button" class="nav-link" data-navigate="members" data-i18n="nav.members">Membres</button></li>
+            <li><button type="button" class="nav-link" data-navigate="events" data-i18n="nav.events">Événements</button></li>
+            <li><button type="button" class="nav-link" data-navigate="registrations" data-i18n="nav.registrations">Inscriptions</button></li>
+            <li><button type="button" class="nav-link" data-navigate="resources" data-i18n="nav.resources">Ressources</button></li>
+            <li class="student-only"><button type="button" class="nav-link" data-navigate="my-space">Mon espace</button></li>
+            <li class="admin-only"><button type="button" class="nav-link" data-navigate="admin-tools">Administration</button></li>
+          </ul>
+        </nav>
+      </aside>
+
+      <main id="main-content" tabindex="-1">
+        <section class="page" id="page-dashboard" data-page="dashboard" aria-labelledby="dashboard-title">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Campus Life</p>
+              <h1 id="dashboard-title">Tableau de bord</h1>
+              <p id="dashboard-subtitle">Vue d’ensemble des activités universitaires</p>
+            </div>
+          </header>
+          <div class="toolbar">
+            <div>
+              <label for="dashboard-period">Période</label>
+              <select id="dashboard-period">
+                <option value="day">Jour</option>
+                <option value="week">Semaine</option>
+                <option value="month" selected>Mois</option>
+                <option value="year">Année</option>
+              </select>
+            </div>
+            <div>
+              <label for="dashboard-category">Catégorie</label>
+              <select id="dashboard-category">
+                <option value="">Toutes les catégories</option>
+              </select>
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <article class="kpi-card"><h2>Clubs</h2><output id="kpi-clubs">0</output></article>
+            <article class="kpi-card"><h2>Membres</h2><output id="kpi-members">0</output></article>
+            <article class="kpi-card"><h2>Événements</h2><output id="kpi-events">0</output></article>
+            <article class="kpi-card"><h2>Inscriptions</h2><output id="kpi-registrations">0</output></article>
+            <article class="kpi-card"><h2>Ressources</h2><output id="kpi-resources">0</output></article>
+            <article class="kpi-card"><h2>Événements à venir</h2><output id="kpi-upcoming">0</output></article>
+          </div>
+          <div class="chart-grid">
+            <article class="chart-card"><h2>Membres par club</h2><canvas id="chart-pie" role="img" aria-label="Diagramme circulaire des membres par club"></canvas></article>
+            <article class="chart-card"><h2>Statut des événements</h2><canvas id="chart-donut" role="img" aria-label="Diagramme en anneau des événements par statut"></canvas></article>
+            <article class="chart-card"><h2>Inscriptions par événement</h2><canvas id="chart-bar" role="img" aria-label="Diagramme en barres des inscriptions"></canvas></article>
+            <article class="chart-card"><h2>Événements par mois</h2><canvas id="chart-line" role="img" aria-label="Graphique linéaire des événements par mois"></canvas></article>
+            <article class="chart-card"><h2>Activités des clubs</h2><canvas id="chart-radar" role="img" aria-label="Diagramme radar des activités des clubs"></canvas></article>
+          </div>
+        </section>
+
+        <section class="page entity-page" id="page-clubs" data-page="clubs" hidden aria-labelledby="heading-clubs">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Gestion</p>
+              <h1 id="heading-clubs" data-i18n="nav.clubs">Clubs</h1>
+            </div>
+            <button type="button" class="btn btn-primary admin-only" data-action="create" data-entity="clubs">+ Ajouter</button>
+          </header>
+          <div class="toolbar">
+            <div class="search-field">
+              <label for="clubs-search">Rechercher</label>
+              <input type="search" id="clubs-search" data-search="clubs" placeholder="Rechercher...">
+            </div>
+            <div class="filter">
+              <label for="clubs-filter-category">Filtrer : Catégorie</label>
+              <select id="clubs-filter-category" data-filter="category">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="clubs-filter-status">Filtrer : Statut</label>
+              <select id="clubs-filter-status" data-filter="status">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="clubs-page-size">Par page</label>
+              <select id="clubs-page-size" data-page-size="clubs">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+              </select>
+            </div>
+            <button type="button" class="btn" data-action="export-csv" data-entity="clubs">Exporter CSV</button>
+          </div>
+          <div class="table-scroll">
+            <table id="clubs-table">
+              <caption>Liste des clubs</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="name" aria-label="Trier par Nom du club">Nom du club <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="category" aria-label="Trier par Catégorie">Catégorie <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="description" aria-label="Trier par Description">Description <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="president" aria-label="Trier par Président">Président <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="createdAt" aria-label="Trier par Date de création">Date de création <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="status" aria-label="Trier par Statut">Statut <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="clubs-tbody">
+                <tr><td colspan="7">Aucune donnée disponible.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <p id="clubs-results" aria-live="polite">0 résultat</p>
+            <div>
+              <button type="button" data-action="prev-page" data-entity="clubs">Précédent</button>
+              <span id="clubs-page-indicator">Page 1 / 1</span>
+              <button type="button" data-action="next-page" data-entity="clubs">Suivant</button>
+            </div>
+          </div>
+          <section class="editor-panel admin-only" id="clubs-editor" hidden aria-labelledby="clubs-form-title">
+            <div class="panel-header">
+              <h2 id="clubs-form-title">Ajouter : Clubs</h2>
+              <button type="button" data-action="close-editor" data-entity="clubs" aria-label="Fermer">×</button>
+            </div>
+            <form id="clubs-form" data-entity="clubs" novalidate>
+              <input type="hidden" id="clubs-record-id" name="id">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="clubs-name" data-i18n="clubs.name">Nom du club</label>
+                  <input id="clubs-name" name="name" type="text" required minlength="3" maxlength="100">
+                  <small class="field-error" id="clubs-name-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="clubs-category" data-i18n="clubs.category">Catégorie</label>
+                  <select id="clubs-category" name="category" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Culture">Culture</option>
+                    <option value="Sport">Sport</option>
+                    <option value="Technologie">Technologie</option>
+                    <option value="Social">Social</option>
+                    <option value="Art">Art</option>
+                    <option value="Autre">Autre</option>
+                  </select>
+                  <small class="field-error" id="clubs-category-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="clubs-description" data-i18n="clubs.description">Description</label>
+                  <textarea id="clubs-description" name="description" rows="3" required minlength="10"></textarea>
+                  <small class="field-error" id="clubs-description-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="clubs-president" data-i18n="clubs.president">Président</label>
+                  <input id="clubs-president" name="president" type="text" required>
+                  <small class="field-error" id="clubs-president-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="clubs-createdAt" data-i18n="clubs.createdAt">Date de création</label>
+                  <input id="clubs-createdAt" name="createdAt" type="date" required>
+                  <small class="field-error" id="clubs-createdAt-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="clubs-status" data-i18n="clubs.status">Statut</label>
+                  <select id="clubs-status" name="status" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Actif">Actif</option>
+                    <option value="Inactif">Inactif</option>
+                    <option value="En attente">En attente</option>
+                    <option value="Confirmé">Confirmé</option>
+                    <option value="Annulé">Annulé</option>
+                    <option value="Terminé">Terminé</option>
+                  </select>
+                  <small class="field-error" id="clubs-status-error" aria-live="polite"></small>
+                </div>
+              </div>
+              <p class="form-message" id="clubs-form-message" role="status" aria-live="polite"></p>
+              <div class="form-actions">
+                <button type="button" class="btn" data-action="close-editor" data-entity="clubs">Annuler</button>
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+              </div>
+            </form>
+          </section>
+          <section class="detail-panel" id="clubs-details" hidden aria-labelledby="clubs-details-title">
+            <div class="panel-header">
+              <h2 id="clubs-details-title">Détails : Clubs</h2>
+              <button type="button" data-action="close-details" data-entity="clubs" aria-label="Fermer">×</button>
+            </div>
+            <dl id="clubs-detail-content"></dl>
+            <div class="form-actions">
+              <button type="button" class="btn" data-action="close-details" data-entity="clubs">Retour</button>
+              <button type="button" class="btn" data-action="export-pdf" data-entity="clubs">Exporter PDF</button>
+              <button type="button" class="btn admin-only" data-action="edit-current" data-entity="clubs">Modifier</button>
+              <button type="button" class="btn btn-danger admin-only" data-action="delete-current" data-entity="clubs">Supprimer</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="page entity-page" id="page-members" data-page="members" hidden aria-labelledby="heading-members">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Gestion</p>
+              <h1 id="heading-members" data-i18n="nav.members">Membres</h1>
+            </div>
+            <button type="button" class="btn btn-primary admin-only" data-action="create" data-entity="members">+ Ajouter</button>
+          </header>
+          <div class="toolbar">
+            <div class="search-field">
+              <label for="members-search">Rechercher</label>
+              <input type="search" id="members-search" data-search="members" placeholder="Rechercher...">
+            </div>
+            <div class="filter">
+              <label for="members-filter-clubId">Filtrer : Club</label>
+              <select id="members-filter-clubId" data-filter="clubId">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="members-filter-status">Filtrer : Statut</label>
+              <select id="members-filter-status" data-filter="status">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="members-page-size">Par page</label>
+              <select id="members-page-size" data-page-size="members">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+              </select>
+            </div>
+            <button type="button" class="btn" data-action="export-csv" data-entity="members">Exporter CSV</button>
+          </div>
+          <div class="table-scroll">
+            <table id="members-table">
+              <caption>Liste des membres</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="fullName" aria-label="Trier par Nom complet">Nom complet <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="email" aria-label="Trier par Email">Email <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="studentId" aria-label="Trier par Code étudiant">Code étudiant <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="clubId" aria-label="Trier par Club">Club <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="joinedAt" aria-label="Trier par Date d’adhésion">Date d’adhésion <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="status" aria-label="Trier par Statut">Statut <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="members-tbody">
+                <tr><td colspan="7">Aucune donnée disponible.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <p id="members-results" aria-live="polite">0 résultat</p>
+            <div>
+              <button type="button" data-action="prev-page" data-entity="members">Précédent</button>
+              <span id="members-page-indicator">Page 1 / 1</span>
+              <button type="button" data-action="next-page" data-entity="members">Suivant</button>
+            </div>
+          </div>
+          <section class="editor-panel admin-only" id="members-editor" hidden aria-labelledby="members-form-title">
+            <div class="panel-header">
+              <h2 id="members-form-title">Ajouter : Membres</h2>
+              <button type="button" data-action="close-editor" data-entity="members" aria-label="Fermer">×</button>
+            </div>
+            <form id="members-form" data-entity="members" novalidate>
+              <input type="hidden" id="members-record-id" name="id">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="members-fullName" data-i18n="members.fullName">Nom complet</label>
+                  <input id="members-fullName" name="fullName" type="text" required>
+                  <small class="field-error" id="members-fullName-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="members-email" data-i18n="members.email">Email</label>
+                  <input id="members-email" name="email" type="email" required>
+                  <small class="field-error" id="members-email-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="members-studentId" data-i18n="members.studentId">Code étudiant</label>
+                  <input id="members-studentId" name="studentId" type="text" required>
+                  <small class="field-error" id="members-studentId-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="members-clubId" data-i18n="members.clubId">Club</label>
+                  <select id="members-clubId" name="clubId" required>
+                    <option value="">Sélectionner</option>
+                  </select>
+                  <small class="field-error" id="members-clubId-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="members-joinedAt" data-i18n="members.joinedAt">Date d’adhésion</label>
+                  <input id="members-joinedAt" name="joinedAt" type="date" required>
+                  <small class="field-error" id="members-joinedAt-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="members-status" data-i18n="members.status">Statut</label>
+                  <select id="members-status" name="status" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Actif">Actif</option>
+                    <option value="Inactif">Inactif</option>
+                    <option value="En attente">En attente</option>
+                    <option value="Confirmé">Confirmé</option>
+                    <option value="Annulé">Annulé</option>
+                    <option value="Terminé">Terminé</option>
+                  </select>
+                  <small class="field-error" id="members-status-error" aria-live="polite"></small>
+                </div>
+              </div>
+              <p class="form-message" id="members-form-message" role="status" aria-live="polite"></p>
+              <div class="form-actions">
+                <button type="button" class="btn" data-action="close-editor" data-entity="members">Annuler</button>
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+              </div>
+            </form>
+          </section>
+          <section class="detail-panel" id="members-details" hidden aria-labelledby="members-details-title">
+            <div class="panel-header">
+              <h2 id="members-details-title">Détails : Membres</h2>
+              <button type="button" data-action="close-details" data-entity="members" aria-label="Fermer">×</button>
+            </div>
+            <dl id="members-detail-content"></dl>
+            <div class="form-actions">
+              <button type="button" class="btn" data-action="close-details" data-entity="members">Retour</button>
+              <button type="button" class="btn" data-action="export-pdf" data-entity="members">Exporter PDF</button>
+              <button type="button" class="btn admin-only" data-action="edit-current" data-entity="members">Modifier</button>
+              <button type="button" class="btn btn-danger admin-only" data-action="delete-current" data-entity="members">Supprimer</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="page entity-page" id="page-events" data-page="events" hidden aria-labelledby="heading-events">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Gestion</p>
+              <h1 id="heading-events" data-i18n="nav.events">Événements</h1>
+            </div>
+            <button type="button" class="btn btn-primary admin-only" data-action="create" data-entity="events">+ Ajouter</button>
+          </header>
+          <div class="toolbar">
+            <div class="search-field">
+              <label for="events-search">Rechercher</label>
+              <input type="search" id="events-search" data-search="events" placeholder="Rechercher...">
+            </div>
+            <div class="filter">
+              <label for="events-filter-clubId">Filtrer : Club organisateur</label>
+              <select id="events-filter-clubId" data-filter="clubId">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="events-filter-status">Filtrer : Statut</label>
+              <select id="events-filter-status" data-filter="status">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="events-page-size">Par page</label>
+              <select id="events-page-size" data-page-size="events">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+              </select>
+            </div>
+            <button type="button" class="btn" data-action="export-csv" data-entity="events">Exporter CSV</button>
+          </div>
+          <div class="table-scroll">
+            <table id="events-table">
+              <caption>Liste des événements</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="title" aria-label="Trier par Titre">Titre <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="clubId" aria-label="Trier par Club organisateur">Club organisateur <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="category" aria-label="Trier par Catégorie">Catégorie <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="date" aria-label="Trier par Date">Date <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="location" aria-label="Trier par Lieu">Lieu <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="capacity" aria-label="Trier par Capacité">Capacité <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="description" aria-label="Trier par Description">Description <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="status" aria-label="Trier par Statut">Statut <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="events-tbody">
+                <tr><td colspan="9">Aucune donnée disponible.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <p id="events-results" aria-live="polite">0 résultat</p>
+            <div>
+              <button type="button" data-action="prev-page" data-entity="events">Précédent</button>
+              <span id="events-page-indicator">Page 1 / 1</span>
+              <button type="button" data-action="next-page" data-entity="events">Suivant</button>
+            </div>
+          </div>
+          <section class="editor-panel admin-only" id="events-editor" hidden aria-labelledby="events-form-title">
+            <div class="panel-header">
+              <h2 id="events-form-title">Ajouter : Événements</h2>
+              <button type="button" data-action="close-editor" data-entity="events" aria-label="Fermer">×</button>
+            </div>
+            <form id="events-form" data-entity="events" novalidate>
+              <input type="hidden" id="events-record-id" name="id">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="events-title" data-i18n="events.title">Titre</label>
+                  <input id="events-title" name="title" type="text" required>
+                  <small class="field-error" id="events-title-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-clubId" data-i18n="events.clubId">Club organisateur</label>
+                  <select id="events-clubId" name="clubId" required>
+                    <option value="">Sélectionner</option>
+                  </select>
+                  <small class="field-error" id="events-clubId-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-category" data-i18n="events.category">Catégorie</label>
+                  <select id="events-category" name="category" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Culture">Culture</option>
+                    <option value="Sport">Sport</option>
+                    <option value="Technologie">Technologie</option>
+                    <option value="Social">Social</option>
+                    <option value="Art">Art</option>
+                    <option value="Autre">Autre</option>
+                  </select>
+                  <small class="field-error" id="events-category-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-date" data-i18n="events.date">Date</label>
+                  <input id="events-date" name="date" type="datetime-local" required>
+                  <small class="field-error" id="events-date-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-location" data-i18n="events.location">Lieu</label>
+                  <input id="events-location" name="location" type="text" required>
+                  <small class="field-error" id="events-location-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-capacity" data-i18n="events.capacity">Capacité</label>
+                  <input id="events-capacity" name="capacity" type="number" required min="1">
+                  <small class="field-error" id="events-capacity-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-description" data-i18n="events.description">Description</label>
+                  <textarea id="events-description" name="description" rows="3" required></textarea>
+                  <small class="field-error" id="events-description-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="events-status" data-i18n="events.status">Statut</label>
+                  <select id="events-status" name="status" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Actif">Actif</option>
+                    <option value="Inactif">Inactif</option>
+                    <option value="En attente">En attente</option>
+                    <option value="Confirmé">Confirmé</option>
+                    <option value="Annulé">Annulé</option>
+                    <option value="Terminé">Terminé</option>
+                  </select>
+                  <small class="field-error" id="events-status-error" aria-live="polite"></small>
+                </div>
+              </div>
+              <p class="form-message" id="events-form-message" role="status" aria-live="polite"></p>
+              <div class="form-actions">
+                <button type="button" class="btn" data-action="close-editor" data-entity="events">Annuler</button>
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+              </div>
+            </form>
+          </section>
+          <section class="detail-panel" id="events-details" hidden aria-labelledby="events-details-title">
+            <div class="panel-header">
+              <h2 id="events-details-title">Détails : Événements</h2>
+              <button type="button" data-action="close-details" data-entity="events" aria-label="Fermer">×</button>
+            </div>
+            <dl id="events-detail-content"></dl>
+            <div class="form-actions">
+              <button type="button" class="btn" data-action="close-details" data-entity="events">Retour</button>
+              <button type="button" class="btn" data-action="export-pdf" data-entity="events">Exporter PDF</button>
+              <button type="button" class="btn admin-only" data-action="edit-current" data-entity="events">Modifier</button>
+              <button type="button" class="btn btn-danger admin-only" data-action="delete-current" data-entity="events">Supprimer</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="page entity-page" id="page-registrations" data-page="registrations" hidden aria-labelledby="heading-registrations">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Gestion</p>
+              <h1 id="heading-registrations" data-i18n="nav.registrations">Inscriptions</h1>
+            </div>
+            <button type="button" class="btn btn-primary admin-only" data-action="create" data-entity="registrations">+ Ajouter</button>
+          </header>
+          <div class="toolbar">
+            <div class="search-field">
+              <label for="registrations-search">Rechercher</label>
+              <input type="search" id="registrations-search" data-search="registrations" placeholder="Rechercher...">
+            </div>
+            <div class="filter">
+              <label for="registrations-filter-eventId">Filtrer : Événement</label>
+              <select id="registrations-filter-eventId" data-filter="eventId">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="registrations-filter-status">Filtrer : Statut</label>
+              <select id="registrations-filter-status" data-filter="status">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="registrations-page-size">Par page</label>
+              <select id="registrations-page-size" data-page-size="registrations">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+              </select>
+            </div>
+            <button type="button" class="btn" data-action="export-csv" data-entity="registrations">Exporter CSV</button>
+          </div>
+          <div class="table-scroll">
+            <table id="registrations-table">
+              <caption>Liste des inscriptions</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="eventId" aria-label="Trier par Événement">Événement <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="memberId" aria-label="Trier par Membre">Membre <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="registeredAt" aria-label="Trier par Date d’inscription">Date d’inscription <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="status" aria-label="Trier par Statut">Statut <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="registrations-tbody">
+                <tr><td colspan="5">Aucune donnée disponible.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <p id="registrations-results" aria-live="polite">0 résultat</p>
+            <div>
+              <button type="button" data-action="prev-page" data-entity="registrations">Précédent</button>
+              <span id="registrations-page-indicator">Page 1 / 1</span>
+              <button type="button" data-action="next-page" data-entity="registrations">Suivant</button>
+            </div>
+          </div>
+          <section class="editor-panel admin-only" id="registrations-editor" hidden aria-labelledby="registrations-form-title">
+            <div class="panel-header">
+              <h2 id="registrations-form-title">Ajouter : Inscriptions</h2>
+              <button type="button" data-action="close-editor" data-entity="registrations" aria-label="Fermer">×</button>
+            </div>
+            <form id="registrations-form" data-entity="registrations" novalidate>
+              <input type="hidden" id="registrations-record-id" name="id">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="registrations-eventId" data-i18n="registrations.eventId">Événement</label>
+                  <select id="registrations-eventId" name="eventId" required>
+                    <option value="">Sélectionner</option>
+                  </select>
+                  <small class="field-error" id="registrations-eventId-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="registrations-memberId" data-i18n="registrations.memberId">Membre</label>
+                  <select id="registrations-memberId" name="memberId" required>
+                    <option value="">Sélectionner</option>
+                  </select>
+                  <small class="field-error" id="registrations-memberId-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="registrations-registeredAt" data-i18n="registrations.registeredAt">Date d’inscription</label>
+                  <input id="registrations-registeredAt" name="registeredAt" type="date" required>
+                  <small class="field-error" id="registrations-registeredAt-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="registrations-status" data-i18n="registrations.status">Statut</label>
+                  <select id="registrations-status" name="status" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Actif">Actif</option>
+                    <option value="Inactif">Inactif</option>
+                    <option value="En attente">En attente</option>
+                    <option value="Confirmé">Confirmé</option>
+                    <option value="Annulé">Annulé</option>
+                    <option value="Terminé">Terminé</option>
+                  </select>
+                  <small class="field-error" id="registrations-status-error" aria-live="polite"></small>
+                </div>
+              </div>
+              <p class="form-message" id="registrations-form-message" role="status" aria-live="polite"></p>
+              <div class="form-actions">
+                <button type="button" class="btn" data-action="close-editor" data-entity="registrations">Annuler</button>
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+              </div>
+            </form>
+          </section>
+          <section class="detail-panel" id="registrations-details" hidden aria-labelledby="registrations-details-title">
+            <div class="panel-header">
+              <h2 id="registrations-details-title">Détails : Inscriptions</h2>
+              <button type="button" data-action="close-details" data-entity="registrations" aria-label="Fermer">×</button>
+            </div>
+            <dl id="registrations-detail-content"></dl>
+            <div class="form-actions">
+              <button type="button" class="btn" data-action="close-details" data-entity="registrations">Retour</button>
+              <button type="button" class="btn" data-action="export-pdf" data-entity="registrations">Exporter PDF</button>
+              <button type="button" class="btn admin-only" data-action="edit-current" data-entity="registrations">Modifier</button>
+              <button type="button" class="btn btn-danger admin-only" data-action="delete-current" data-entity="registrations">Supprimer</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="page entity-page" id="page-resources" data-page="resources" hidden aria-labelledby="heading-resources">
+          <header class="page-header">
+            <div>
+              <p class="eyebrow">Gestion</p>
+              <h1 id="heading-resources" data-i18n="nav.resources">Ressources</h1>
+            </div>
+            <button type="button" class="btn btn-primary admin-only" data-action="create" data-entity="resources">+ Ajouter</button>
+          </header>
+          <div class="toolbar">
+            <div class="search-field">
+              <label for="resources-search">Rechercher</label>
+              <input type="search" id="resources-search" data-search="resources" placeholder="Rechercher...">
+            </div>
+            <div class="filter">
+              <label for="resources-filter-type">Filtrer : Type</label>
+              <select id="resources-filter-type" data-filter="type">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="resources-filter-clubId">Filtrer : Club</label>
+              <select id="resources-filter-clubId" data-filter="clubId">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div class="filter">
+              <label for="resources-page-size">Par page</label>
+              <select id="resources-page-size" data-page-size="resources">
+                <option>10</option>
+                <option>25</option>
+                <option>50</option>
+              </select>
+            </div>
+            <button type="button" class="btn" data-action="export-csv" data-entity="resources">Exporter CSV</button>
+          </div>
+          <div class="table-scroll">
+            <table id="resources-table">
+              <caption>Liste des ressources</caption>
+              <thead>
+                <tr>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="name" aria-label="Trier par Nom de la ressource">Nom de la ressource <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="type" aria-label="Trier par Type">Type <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="clubId" aria-label="Trier par Club">Club <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="quantity" aria-label="Trier par Quantité">Quantité <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="condition" aria-label="Trier par État">État <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col"><button type="button" class="sort-button" data-sort="description" aria-label="Trier par Description">Description <span aria-hidden="true">↕</span></button></th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="resources-tbody">
+                <tr><td colspan="7">Aucune donnée disponible.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <p id="resources-results" aria-live="polite">0 résultat</p>
+            <div>
+              <button type="button" data-action="prev-page" data-entity="resources">Précédent</button>
+              <span id="resources-page-indicator">Page 1 / 1</span>
+              <button type="button" data-action="next-page" data-entity="resources">Suivant</button>
+            </div>
+          </div>
+          <section class="editor-panel admin-only" id="resources-editor" hidden aria-labelledby="resources-form-title">
+            <div class="panel-header">
+              <h2 id="resources-form-title">Ajouter : Ressources</h2>
+              <button type="button" data-action="close-editor" data-entity="resources" aria-label="Fermer">×</button>
+            </div>
+            <form id="resources-form" data-entity="resources" novalidate>
+              <input type="hidden" id="resources-record-id" name="id">
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="resources-name" data-i18n="resources.name">Nom de la ressource</label>
+                  <input id="resources-name" name="name" type="text" required>
+                  <small class="field-error" id="resources-name-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="resources-type" data-i18n="resources.type">Type</label>
+                  <select id="resources-type" name="type" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Matériel">Matériel</option>
+                    <option value="Salle">Salle</option>
+                    <option value="Budget">Budget</option>
+                    <option value="Autre">Autre</option>
+                  </select>
+                  <small class="field-error" id="resources-type-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="resources-clubId" data-i18n="resources.clubId">Club</label>
+                  <select id="resources-clubId" name="clubId" required>
+                    <option value="">Sélectionner</option>
+                  </select>
+                  <small class="field-error" id="resources-clubId-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="resources-quantity" data-i18n="resources.quantity">Quantité</label>
+                  <input id="resources-quantity" name="quantity" type="number" required min="0">
+                  <small class="field-error" id="resources-quantity-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="resources-condition" data-i18n="resources.condition">État</label>
+                  <select id="resources-condition" name="condition" required>
+                    <option value="">Sélectionner</option>
+                    <option value="Disponible">Disponible</option>
+                    <option value="Réservé">Réservé</option>
+                    <option value="Maintenance">Maintenance</option>
+                    <option value="Indisponible">Indisponible</option>
+                  </select>
+                  <small class="field-error" id="resources-condition-error" aria-live="polite"></small>
+                </div>
+                <div class="form-field">
+                  <label for="resources-description" data-i18n="resources.description">Description</label>
+                  <textarea id="resources-description" name="description" rows="3" ></textarea>
+                  <small class="field-error" id="resources-description-error" aria-live="polite"></small>
+                </div>
+              </div>
+              <p class="form-message" id="resources-form-message" role="status" aria-live="polite"></p>
+              <div class="form-actions">
+                <button type="button" class="btn" data-action="close-editor" data-entity="resources">Annuler</button>
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+              </div>
+            </form>
+          </section>
+          <section class="detail-panel" id="resources-details" hidden aria-labelledby="resources-details-title">
+            <div class="panel-header">
+              <h2 id="resources-details-title">Détails : Ressources</h2>
+              <button type="button" data-action="close-details" data-entity="resources" aria-label="Fermer">×</button>
+            </div>
+            <dl id="resources-detail-content"></dl>
+            <div class="form-actions">
+              <button type="button" class="btn" data-action="close-details" data-entity="resources">Retour</button>
+              <button type="button" class="btn" data-action="export-pdf" data-entity="resources">Exporter PDF</button>
+              <button type="button" class="btn admin-only" data-action="edit-current" data-entity="resources">Modifier</button>
+              <button type="button" class="btn btn-danger admin-only" data-action="delete-current" data-entity="resources">Supprimer</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="page student-only" id="page-my-space" data-page="my-space" hidden aria-labelledby="my-space-title">
+          <header class="page-header">
+            <h1 id="my-space-title">Mon espace étudiant</h1>
+          </header>
+          <section class="panel">
+            <h2>Mes clubs</h2>
+            <div id="my-clubs-list" class="card-list">
+              <p>Aucun club rejoint.</p>
+            </div>
+          </section>
+          <section class="panel">
+            <h2>Mes inscriptions</h2>
+            <div id="my-registrations-list" class="card-list">
+              <p>Aucune inscription.</p>
+            </div>
+          </section>
+          <section class="panel">
+            <h2>Événements disponibles</h2>
+            <div id="available-events-list" class="card-list"></div>
+          </section>
+        </section>
+
+        <section class="page admin-only" id="page-admin-tools" data-page="admin-tools" hidden aria-labelledby="admin-tools-title">
+          <header class="page-header">
+            <h1 id="admin-tools-title">Administration</h1>
+          </header>
+          <section class="panel">
+            <h2>Gestion des données</h2>
+            <p>Réinitialiser les données locales à partir du jeu initial.</p>
+            <button type="button" class="btn btn-danger" id="reset-data-button">Réinitialiser les données</button>
+          </section>
+          <section class="panel">
+            <h2>Gestion des comptes</h2>
+            <p>Les comptes de démonstration sont définis dans auth.js.</p>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal partagée : suppression / réinitialisation -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirmer l’action</h2>
+      <p id="confirm-message">Voulez-vous vraiment continuer ?</p>
+      <div class="form-actions">
+        <button type="submit" value="cancel" id="confirm-cancel" class="btn">Annuler</button>
+        <button type="submit" value="confirm" id="confirm-accept" class="btn btn-danger">Confirmer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="site-footer">
+    <small>Campus Life © 2026-2027</small>
+  </footer>
 </body>
 </html>
